@@ -1,0 +1,9 @@
+pytest>=7.4
+requests>=2.31
+PyYAML>=6.0
+pytest-html>=4.0
+allure-pytest>=2.13
+pytest-rerunfailures>=12.0
+pytest-xdist>=3.5
+python-dotenv>=1.0
+paramiko>=3.0

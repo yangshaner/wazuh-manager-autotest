@@ -1,0 +1,85 @@
+name: Wazuh Security Tests
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: wazuh-mutating
+  cancel-in-progress: false
+
+jobs:
+  security-tests:
+    name: Security tests (OWASP + RBAC)
+    if: ${{ vars.WAZUH_HOST != '' }}
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install --user -r requirements.txt
+
+      - name: Create report dir
+        run: mkdir -p report
+
+      - name: Render config (wazuh only)
+        env:
+          WAZUH_HOST: ${{ vars.WAZUH_HOST }}
+          WAZUH_PORT: ${{ vars.WAZUH_PORT }}
+          WAZUH_USERNAME: ${{ secrets.WAZUH_USERNAME }}
+          WAZUH_PASSWORD_B64: ${{ secrets.WAZUH_PASSWORD_B64 }}
+          WAZUH_PASSWORD: ${{ secrets.WAZUH_PASSWORD }}
+        run: |
+          cp config/env.yml.example config/env.yml
+          python3 - <<'PY'
+          import os
+          import base64
+          import yaml
+          with open('config/config.yaml.example', encoding='utf-8') as f:
+              cfg = yaml.safe_load(f)
+          cfg['wazuh']['host'] = os.environ['WAZUH_HOST'].strip()
+          cfg['wazuh']['port'] = int((os.environ.get('WAZUH_PORT') or '55000').strip())
+          cfg['wazuh']['username'] = os.environ['WAZUH_USERNAME'].strip()
+          _pw = os.environ.get('WAZUH_PASSWORD_B64') or ''
+          if _pw:
+              _pw = base64.b64decode(_pw).decode()
+          else:
+              _pw = os.environ.get('WAZUH_PASSWORD', '')
+          cfg['wazuh']['password'] = _pw
+          cfg['wazuh']['verify_ssl'] = False
+          with open('config/config.yaml', 'w', encoding='utf-8') as f:
+              yaml.safe_dump(cfg, f, allow_unicode=True)
+          print('config rendered, host =', cfg['wazuh']['host'])
+          PY
+
+      - name: Verify full suite collects (imports + markers valid)
+        run: python3 -m pytest --collect-only -q
+
+      - name: Run security tests (testcase + tests, marker security)
+        run: python3 -m pytest testcase tests -m security -q
+
+      - name: Publish test summary (Job Summary)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/ci_summary.py report/result >> $GITHUB_STEP_SUMMARY
+
+      - name: Generate Allure report
+        if: always()
+        continue-on-error: true
+        run: |
+          /usr/local/bin/allure generate report/result -o report/allure-html --clean
+
+      - name: Upload Allure results (raw)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-security-results
+          path: report/result
+          if-no-files-found: ignore
+
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-security-report
+          path: report/allure-html
+          if-no-files-found: ignore

@@ -1,0 +1,48 @@
+cases:
+  - title: "[Engine] Agent list default query succeeds"
+    method: GET
+    endpoint: /agents
+    auth: true
+    expect:
+      status: 200
+      wazuh_error: 0
+      exists:
+        - "$.data.affected_items"
+        - "$.data.total_affected_items"
+      jsonpath:
+        - {path: "$.data.total_affected_items", op: ge, value: 0}
+
+  - title: "[Engine] Agent list limit=1 returns only 1 item"
+    method: GET
+    endpoint: /agents
+    params: {limit: 1}
+    auth: true
+    expect:
+      status: 200
+      wazuh_error: 0
+      exists:
+        - "$.data.affected_items[0].id"
+
+  - title: "[Engine] Agent status summary endpoint structure correct"
+    method: GET
+    endpoint: /agents/summary/status
+    auth: true
+    expect:
+      status: 200
+      wazuh_error: 0
+      exists:
+        - "$.data.connection"
+        - "$.data.connection.active"
+        - "$.data.connection.total"
+      jsonpath:
+        - {path: "$.data.connection.total", op: ge, value: 0}
+        - {path: "$.data.connection.active", op: ge, value: 0}
+
+  - title: "[Engine] No-token access to agent list rejected"
+    method: GET
+    endpoint: /agents
+    auth: false
+    expect:
+      status: 401
+      exists:
+        - "$.detail"

@@ -1,0 +1,79 @@
+get_agents:
+  - title: "Get agent list with default params"
+    status: 200
+    params: {}
+
+  - title: "limit=1 returns only 1 item (boundary minimum)"
+    status: 200
+    params:
+      limit: 1
+
+  - title: "limit=5 returns 5 items"
+    status: 200
+    params:
+      limit: 5
+
+  - title: "Pagination offset=0&limit=10"
+    status: 200
+    params:
+      offset: 0
+      limit: 10
+
+  - title: "Field selection returns only id and status"
+    status: 200
+    params:
+      select: "id,status"
+
+  - title: "Sort by id ascending"
+    status: 200
+    params:
+      sort: "+id"
+
+  - title: "limit=0 invalid boundary value should return 400"
+    status: 400
+    params:
+      limit: 0
+
+  - title: "limit negative value should return 400"
+    status: 400
+    params:
+      limit: -1
+
+  - title: "offset negative value should return 400"
+    status: 400
+    params:
+      offset: -1
+
+  - title: "limit non-numeric value should return 400"
+    status: 400
+    params:
+      limit: "abc"
+
+get_agent_by_id:
+  - title: "Get existing agent 000 (Manager itself)"
+    status: 200
+    agent_id: "000"
+    expect_found: true
+
+  - title: "Get non-existent agent 999 returns empty result"
+    status: 200
+    agent_id: "999"
+    expect_found: false
+
+  - title: "Invalid agent ID format (letters) should return 400"
+    status: 400
+    agent_id: "abc"
+
+  - title: "Oversized numeric agent ID (non-existent) returns empty"
+    status: 200
+    agent_id: "99999999999"
+    expect_found: false
+
+delete_agent:
+  - title: "Delete non-existent agent 999 deletes nothing (200, 0 affected)"
+    status: 200
+    agent_id: "999"
+
+  - title: "Delete invalid format agent ID should return 400"
+    status: 400
+    agent_id: "abc"

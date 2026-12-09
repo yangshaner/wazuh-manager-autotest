@@ -1,0 +1,107 @@
+name: Wazuh API Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+
+  guard:
+    name: Guard & collection check (no env)
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install --user -r requirements.txt
+
+      - name: Prepare config from template
+        run: |
+          cp config/config.yaml.example config/config.yaml
+          cp config/env.yml.example config/env.yml
+
+      - name: Run guard tests (env-free, prove assertions have teeth)
+        run: python3 -m pytest testcase/guard -q
+
+      - name: Verify full suite collects (imports + markers valid)
+        run: python3 -m pytest --collect-only -q
+
+  api-tests:
+    name: API tests (smoke + regression)
+    needs: guard
+    if: ${{ vars.WAZUH_HOST != '' }}
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install --user -r requirements.txt
+
+      - name: Render config from variables / secrets
+        env:
+          WAZUH_HOST: ${{ vars.WAZUH_HOST }}
+          WAZUH_PORT: ${{ vars.WAZUH_PORT }}
+          WAZUH_USERNAME: ${{ secrets.WAZUH_USERNAME }}
+          WAZUH_PASSWORD_B64: ${{ secrets.WAZUH_PASSWORD_B64 }}
+          WAZUH_PASSWORD: ${{ secrets.WAZUH_PASSWORD }}
+        run: |
+          cp config/env.yml.example config/env.yml
+          python3 - <<'PY'
+          import os
+          import base64
+          import yaml
+          with open('config/config.yaml.example', encoding='utf-8') as f:
+              cfg = yaml.safe_load(f)
+          cfg['wazuh']['host'] = os.environ['WAZUH_HOST'].strip()
+          cfg['wazuh']['port'] = int((os.environ.get('WAZUH_PORT') or '55000').strip())
+          cfg['wazuh']['username'] = os.environ['WAZUH_USERNAME'].strip()
+          # GitHub rejects the raw password as a secret value, so it is stored
+          # base64-encoded in WAZUH_PASSWORD_B64 and decoded here. Fall back to
+          # a raw WAZUH_PASSWORD if B64 is not set (backward compatible).
+          _pw = os.environ.get('WAZUH_PASSWORD_B64') or ''
+          if _pw:
+              _pw = base64.b64decode(_pw).decode()
+          else:
+              _pw = os.environ.get('WAZUH_PASSWORD', '')
+          cfg['wazuh']['password'] = _pw
+          cfg['wazuh']['verify_ssl'] = False
+          with open('config/config.yaml', 'w', encoding='utf-8') as f:
+              yaml.safe_dump(cfg, f, allow_unicode=True)
+          print('config rendered, host =', cfg['wazuh']['host'])
+          PY
+
+      - name: Run API tests (smoke + regression)
+        run: |
+          mkdir -p report
+          python3 -m pytest testcase -m "smoke or regression" -q
+
+      - name: Publish test summary (Job Summary)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/ci_summary.py report/result >> $GITHUB_STEP_SUMMARY
+
+      - name: Generate Allure report
+        if: always()
+        continue-on-error: true
+        run: |
+          # allure-commandline is preinstalled on the self-hosted runner
+          # (/usr/local/bin/allure). Avoid the Docker-based action (the runner
+          # has no docker) and generate locally with the JVM allure CLI.
+          /usr/local/bin/allure generate report/result -o report/allure-html --clean
+
+      - name: Upload Allure results (raw)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-api-results
+          path: report/result
+          if-no-files-found: ignore
+
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-api-report
+          path: report/allure-html
+          if-no-files-found: ignore

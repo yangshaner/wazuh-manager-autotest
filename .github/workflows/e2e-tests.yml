@@ -1,0 +1,123 @@
+name: Wazuh E2E Tests
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: wazuh-mutating
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: E2E (Agent -> Manager -> Indexer)
+    if: ${{ vars.WAZUH_HOST != '' }}
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install --user -r requirements.txt
+
+      - name: Create report dir
+        run: mkdir -p report
+
+      - name: Render config (wazuh + agent SSH + indexer)
+        env:
+          WAZUH_HOST: ${{ vars.WAZUH_HOST }}
+          WAZUH_PORT: ${{ vars.WAZUH_PORT }}
+          WAZUH_USERNAME: ${{ secrets.WAZUH_USERNAME }}
+          WAZUH_PASSWORD_B64: ${{ secrets.WAZUH_PASSWORD_B64 }}
+          WAZUH_PASSWORD: ${{ secrets.WAZUH_PASSWORD }}
+          AGENT_HOST: ${{ vars.AGENT_HOST }}
+          AGENT_SSH_PORT: ${{ vars.AGENT_SSH_PORT }}
+          AGENT_SSH_USER: ${{ secrets.AGENT_SSH_USER }}
+          AGENT_SSH_PASSWORD: ${{ secrets.AGENT_SSH_PASSWORD }}
+          AGENT_ID: ${{ vars.AGENT_ID }}
+          AGENT_NAME: ${{ vars.AGENT_NAME }}
+          INDEXER_HOST: ${{ vars.INDEXER_HOST }}
+          INDEXER_PORT: ${{ vars.INDEXER_PORT }}
+          INDEXER_USERNAME: ${{ secrets.INDEXER_USERNAME }}
+          INDEXER_PASSWORD: ${{ secrets.INDEXER_PASSWORD }}
+        run: |
+          cp config/env.yml.example config/env.yml
+          python3 - <<'PY'
+          import os
+          import base64
+          import yaml
+          with open('config/config.yaml.example', encoding='utf-8') as f:
+              cfg = yaml.safe_load(f)
+
+          # --- Wazuh Manager ---
+          cfg['wazuh']['host'] = os.environ['WAZUH_HOST'].strip()
+          cfg['wazuh']['port'] = int((os.environ.get('WAZUH_PORT') or '55000').strip())
+          cfg['wazuh']['username'] = os.environ['WAZUH_USERNAME'].strip()
+          _pw = os.environ.get('WAZUH_PASSWORD_B64') or ''
+          if _pw:
+              _pw = base64.b64decode(_pw).decode()
+          else:
+              _pw = os.environ.get('WAZUH_PASSWORD', '')
+          cfg['wazuh']['password'] = _pw
+          cfg['wazuh']['verify_ssl'] = False
+
+          # --- Test agent (SSH-controlled). Only override when AGENT_HOST is set;
+          #     otherwise keep the example placeholder so the agent fixtures skip. ---
+          agent_host = (os.environ.get('AGENT_HOST') or '').strip()
+          if agent_host:
+              cfg.setdefault('agent', {})
+              cfg['agent']['host'] = agent_host
+              cfg['agent']['ssh_port'] = int((os.environ.get('AGENT_SSH_PORT') or '22').strip())
+              cfg['agent']['ssh_user'] = (os.environ.get('AGENT_SSH_USER') or '').strip()
+              cfg['agent']['ssh_password'] = os.environ.get('AGENT_SSH_PASSWORD') or ''
+              cfg['agent']['agent_id'] = (os.environ.get('AGENT_ID') or '001').strip()
+              cfg['agent']['agent_name'] = (os.environ.get('AGENT_NAME') or 'test-agent-01').strip()
+
+          # --- Indexer (OpenSearch). Only override when INDEXER_HOST is set;
+          #     otherwise alert/indexer tests skip gracefully. ---
+          indexer_host = (os.environ.get('INDEXER_HOST') or '').strip()
+          if indexer_host:
+              cfg.setdefault('indexer', {})
+              cfg['indexer']['host'] = indexer_host
+              cfg['indexer']['port'] = int((os.environ.get('INDEXER_PORT') or '9200').strip())
+              cfg['indexer']['username'] = (os.environ.get('INDEXER_USERNAME') or '').strip()
+              cfg['indexer']['password'] = os.environ.get('INDEXER_PASSWORD') or ''
+              cfg['indexer']['verify_ssl'] = False
+
+          with open('config/config.yaml', 'w', encoding='utf-8') as f:
+              yaml.safe_dump(cfg, f, allow_unicode=True)
+          print('rendered -> wazuh:', cfg['wazuh']['host'],
+                '| agent:', cfg.get('agent', {}).get('host', '(not set -> skips)'),
+                '| indexer:', cfg.get('indexer', {}).get('host', '(not set -> skips)'))
+          PY
+
+      - name: E2E suite collection sanity (before touching environment)
+        run: python3 -m pytest testcase/e2e --collect-only -q
+
+      - name: Run E2E tests (testcase/e2e module)
+        run: python3 -m pytest testcase/e2e -q
+
+      - name: Publish test summary (Job Summary)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/ci_summary.py report/result >> $GITHUB_STEP_SUMMARY
+
+      - name: Generate Allure report
+        if: always()
+        continue-on-error: true
+        run: |
+          /usr/local/bin/allure generate report/result -o report/allure-html --clean
+
+      - name: Upload Allure results (raw)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-e2e-results
+          path: report/result
+          if-no-files-found: ignore
+
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wazuh-e2e-report
+          path: report/allure-html
+          if-no-files-found: ignore

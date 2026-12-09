@@ -1,0 +1,49 @@
+wazuh:
+  host: "YOUR_WAZUH_HOST"
+  port: 55000
+  username: "YOUR_WAZUH_USERNAME"
+  password: "YOUR_WAZUH_PASSWORD"
+  verify_ssl: false
+  timeout: 30
+
+indexer:
+  host: "YOUR_INDEXER_HOST"
+  port: 9200
+  username: "YOUR_INDEXER_USER"
+  password: "YOUR_INDEXER_PASSWORD"
+  verify_ssl: false
+  timeout: 30
+  alert_index: "wazuh-alerts-*"
+
+low_priv:
+  username: "YOUR_LOWPRIV_USERNAME"
+  password: "YOUR_LOWPRIV_PASSWORD"
+  role: "readonly"
+
+agent:
+  host: "YOUR_AGENT_HOST"
+  ssh_port: 22
+  ssh_user: "YOUR_SSH_USER"
+  ssh_password: "YOUR_SSH_PASSWORD"
+  ssh_key_path: ""
+  agent_id: "001"
+  agent_name: "test-agent-01"
+  disconnect_timeout: 240
+  connect_timeout: 180
+  event_timeout: 120
+  poll_interval: 10
+
+api:
+  version: "v1"
+  base_path: "/"
+
+auth:
+  login_endpoint: "/security/user/authenticate"
+  token_expiry: 3600
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+report:
+  allure: report/result

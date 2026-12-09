@@ -1,0 +1,63 @@
+cases:
+  - title: "Agent ID path traversal ../etc/passwd"
+    endpoint: /agents/..%2f..%2fetc%2fpasswd
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Rule ID path traversal"
+    endpoint: /rules/..%2f..%2fetc%2fpasswd
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Decoder name path traversal"
+    endpoint: /decoders/..%2fetc%2fpasswd
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Agent ID SQL injection ' OR '1'='1"
+    endpoint: "/agents/1'%20OR%20'1'='1"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Rule ID SQL injection"
+    endpoint: "/rules/1;DROP%20TABLE"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Agent ID command injection ;whoami"
+    endpoint: "/agents/1;whoami"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Agent ID command injection $(id)"
+    endpoint: "/agents/$(id)"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Agent ID oversized string (1000 chars)"
+    endpoint: "/agents/A*1000"
+    method: GET
+    expect_status_in: [400, 404]
+    long_id: true
+
+  - title: "Agent ID with NULL byte"
+    endpoint: "/agents/000%00"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "Agent ID with Unicode control char"
+    endpoint: "/agents/000\u0000"
+    method: GET
+    expect_status_in: [400, 404]
+
+  - title: "q param SQL injection"
+    endpoint: /agents
+    method: GET
+    params: {q: "id=1' OR '1'='1"}
+    expect_status_in: [200, 400, 404]
+
+  - title: "search param XSS probe"
+    endpoint: /agents
+    method: GET
+    params: {search: "<script>alert(1)</script>"}
+    expect_status_in: [200, 400]

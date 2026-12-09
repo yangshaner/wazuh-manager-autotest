@@ -1,0 +1,27 @@
+cases:
+  - title: "[Engine] No-token access to rule list rejected"
+    method: GET
+    endpoint: /rules
+    auth: false
+    expect:
+      status: 401
+      exists:
+        - "$.detail"
+
+  - title: "[Engine] No-token access to cluster status rejected"
+    method: GET
+    endpoint: /cluster/status
+    auth: false
+    expect:
+      status: 401
+      exists:
+        - "$.detail"
+
+  - title: "[Engine] No-token access to decoder list rejected"
+    method: GET
+    endpoint: /decoders
+    auth: false
+    expect:
+      status: 401
+      exists:
+        - "$.detail"

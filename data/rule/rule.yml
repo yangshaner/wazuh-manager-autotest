@@ -1,0 +1,39 @@
+get_rules:
+  - title: "Get rule list with default params"
+    status: 200
+    params: {}
+
+  - title: "limit=1 returns only 1 item (boundary minimum)"
+    status: 200
+    params:
+      limit: 1
+
+  - title: "Pagination offset=0&limit=10"
+    status: 200
+    params:
+      offset: 0
+      limit: 10
+
+  - title: "Field selection returns only id and description"
+    status: 200
+    params:
+      select: "id,description"
+
+  - title: "limit=0 invalid boundary value should return 400"
+    status: 400
+    params:
+      limit: 0
+
+  - title: "limit non-numeric value should return 400"
+    status: 400
+    params:
+      limit: "abc"
+
+get_rule_by_id:
+  - title: "Invalid rule ID format (letters) should return 400"
+    status: 400
+    rule_id: "abc"
+
+  - title: "Non-existent rule ID returns 200 with failed_items"
+    status: 200
+    rule_id: 99999999

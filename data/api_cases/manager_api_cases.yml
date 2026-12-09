@@ -1,0 +1,31 @@
+cases:
+  - title: "[Engine] Manager status query succeeds"
+    method: GET
+    endpoint: /manager/status
+    auth: true
+    expect:
+      status: 200
+      wazuh_error: 0
+      exists:
+        - "$.data.affected_items[0]"
+      jsonpath:
+        - {path: "$.data.total_affected_items", op: ge, value: 1}
+
+  - title: "[Engine] Manager info query succeeds"
+    method: GET
+    endpoint: /manager/info
+    auth: true
+    expect:
+      status: 200
+      wazuh_error: 0
+      exists:
+        - "$.data.affected_items[0].version"
+
+  - title: "[Engine] No-token access to manager status rejected"
+    method: GET
+    endpoint: /manager/status
+    auth: false
+    expect:
+      status: 401
+      exists:
+        - "$.detail"
